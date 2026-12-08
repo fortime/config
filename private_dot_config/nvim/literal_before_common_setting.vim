@@ -6,8 +6,8 @@ endif
 
 lua <<EOF
     local ELLIPSIS_CHAR = '…'
-    local MAX_LABEL_WIDTH = 60
-    local MIN_LABEL_WIDTH = 20
+    local MAX_LABEL_WIDTH = 20
+    local MAX_MENU_WIDTH = 40
 
     local cmp = require('cmp')
     local editorconfig = require('editorconfig')
@@ -35,6 +35,9 @@ lua <<EOF
         suggestion = { enabled = false },
         panel = { enabled = false },
         should_attach = function(_, bufname)
+            if vim.env.COPILOT_DISABLED == 'true' then
+                return false
+            end
             local abspath = vim.fs.abspath(bufname)
             local filename = vim.fs.basename(abspath)
             -- ignore all file starts with .
@@ -61,6 +64,7 @@ lua <<EOF
 
     local default_cmp_comparators = {
         -- copilot_cmp_comparators.prioritize,
+        copilot_cmp_comparators.prioritize,
 
         -- Below is the default comparitor list and order for nvim-cmp
         cmp.config.compare.offset,
@@ -83,8 +87,8 @@ lua <<EOF
             end,
         },
         window = {
-            completion = cmp.config.window.bordered(),
-            documentation = cmp.config.window.bordered(),
+            --completion = cmp.config.window.bordered(),
+            --documentation = cmp.config.window.bordered(),
         },
         mapping = cmp.mapping.preset.insert({
             ['<C-e>'] = cmp.mapping.scroll_docs(3),
@@ -126,10 +130,10 @@ lua <<EOF
             },
         }),
         sources = cmp.config.sources({
-            { name = 'nvim_lsp', keyword_length = 2 },
-            { name = 'nvim_lsp_signature_help' },
             -- if it is too short, other sources won't be shown
             { name = 'copilot', keyword_length = 2 },
+            { name = 'nvim_lsp', keyword_length = 2 },
+            { name = 'nvim_lsp_signature_help' },
             { name = 'ultisnips', keyword_length = 1 },
             { name = 'path', keyword_length = 3 },
             { name = 'buffer', keyword_length = 3 },
@@ -141,9 +145,13 @@ lua <<EOF
                 local truncated_label = vim.fn.strcharpart(label, 0, MAX_LABEL_WIDTH)
                 if truncated_label ~= label then
                     vim_item.abbr = truncated_label .. ELLIPSIS_CHAR
-                elseif string.len(label) < MIN_LABEL_WIDTH then
-                    local padding = string.rep(' ', MIN_LABEL_WIDTH - string.len(label))
-                    vim_item.abbr = label .. padding
+                end
+                local menu = vim_item.menu
+                if menu ~= nil then
+                    local truncated_menu = vim.fn.strcharpart(menu, 0, MAX_MENU_WIDTH)
+                    if truncated_menu ~= menu then
+                        vim_item.menu = truncated_menu .. ELLIPSIS_CHAR
+                    end
                 end
                 return vim_item
             end,
@@ -154,14 +162,19 @@ lua <<EOF
         }
     })
 
+    --rust_cmp_comparator = function(entry1, entry2)
+    --end
     local rust_cmp_comparators = {
+        copilot_cmp_comparators.prioritize,
+        cmp.config.compare.exact,
+        cmp.config.compare.score,
         cmp_lsp_rs_comparators.inscope_inherent_import,
         cmp_lsp_rs_comparators.sort_by_label_but_underscore_last,
     }
     cmp.setup.filetype({ "rust" }, {
         sorting = {
             priority_weight = 2,
-            comparators = vim.list_extend(rust_cmp_comparators, default_cmp_comparators),
+            comparators = rust_cmp_comparators,
         },
     })
 
@@ -206,7 +219,7 @@ lua <<EOF
                 for _, client in ipairs(clients) do
                     if not (vim.lsp.config[client.name] == nil) then
                         client_names[client.name] = true
-                        vim.cmd.LspRestart({ args = { client.name } })
+                        vim.cmd.lsp({ args = { 'restart', client.name } })
                     end
                 end
                 -- Make sure all lsp clients are started
@@ -220,13 +233,13 @@ lua <<EOF
                             client_names[client.name] = true
                             -- trigger attaching to all related buffers
                             vim.schedule_wrap(function(x)
-                                vim.cmd.LspStart({ args = { x } })
+                                vim.cmd.lsp({ args = { 'enable', x } })
                             end)(client.name)
                         end
                     end
                 end)
             elseif sub_command == 'Info' then
-                vim.cmd('LspInfo')
+                vim.cmd.checkhealth({ args = { 'vim.lsp' } })
             elseif sub_command == 'ShowDiags' then
                 vim.diagnostic.setloclist()
             end
