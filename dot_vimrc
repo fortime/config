@@ -19,10 +19,6 @@ source $_plug_config
 
 call plug#end()
 
-" use the same way to open terminal {{{
-command! Sterm :split|terminal
-" }}}
-
 syntax on
 filetype on
 filetype plugin on

@@ -134,3 +134,7 @@ endfunction
 inoremap <expr> <C-e> ScrollPopup(3) ? '' : '<C-e>'
 inoremap <expr> <C-y> ScrollPopup(-3) ? '' : '<C-y>'
 " }}}
+
+" use the same way to open terminal {{{
+command! Sterm :terminal
+" }}}

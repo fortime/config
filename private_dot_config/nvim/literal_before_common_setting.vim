@@ -340,3 +340,8 @@ tnoremap <C-W>K <C-\><C-N><C-W>K
 tnoremap <C-W>L <C-\><C-N><C-W>L
 tnoremap <C-W>= <C-\><C-N><C-W>=
 " }}}
+
+" use the same way to open terminal {{{
+command! Sterm :split|terminal
+autocmd TermOpen * startinsert
+" }}}
