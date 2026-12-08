@@ -118,7 +118,7 @@ execute() {
 }
 
 start() {
-    local daemon_mode text_mode serial_port hostfwds volume_idx virtfs_params volumes volume found no_gui additional_params memory_param net_param bridge_net_param need_sudo cdrom_params param sudo_cmd arch kernel qemu_system_cmd smp_param no_net disk_param post_cmd dry_run secure_boot ovmf_file ovmf_vars_file
+    local daemon_mode text_mode serial_port hostfwds volume_idx virtfs_params volumes volume found no_gui additional_params memory_param net_param bridge_net_param need_sudo cdrom_params param sudo_cmd arch kernel qemu_system_cmd smp_param no_net disk_param post_cmd dry_run secure_boot ovmf_file ovmf_vars_file mouse_params
 
     arch=$(uname -m)
     case "$arch" in
@@ -174,6 +174,7 @@ start() {
     bridge_net_param=""
     need_sudo=${need_sudo:-false}
     cdrom_params=()
+    mouse_params=(-device usb-mouse -device usb-tablet)
     if [ -z "$disk_param" ]
     then
         disk_param=(-drive file="$(pwd)/disk.qcow2",format=qcow2)
@@ -261,6 +262,9 @@ start() {
                 "--secure-boot")
                     secure_boot=true
                     ;;
+                "--touchscreen")
+                    mouse_params=(-device usb-wacom-tablet)
+                    ;;
                 *)
                     ;;
             esac
@@ -313,7 +317,7 @@ start() {
     params=("${params[@]}" -drive file="$ovmf_vars_file",if=pflash,format=raw)
     params=("${params[@]}" "${cdrom_params[@]}")
     params=("${params[@]}" "${disk_param[@]}")
-    params=("${params[@]}" -device usb-ehci -device usb-kbd -device usb-mouse -device usb-tablet -usb)
+    params=("${params[@]}" -device qemu-xhci -device usb-kbd "${mouse_params[@]}")
     params=("${params[@]}" $(echo $net_param))
     params=("${params[@]}" $(echo $bridge_net_param))
     params=("${params[@]}" "${virtfs_params[@]}")

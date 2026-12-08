@@ -141,3 +141,7 @@ qemu-wrapper() {
         zsh ~/zsh/function/qemu-wrapper "$@"
     fi
 }
+
+penv() {
+    cat /proc/$1/environ | tr '\0' '\n'
+}
