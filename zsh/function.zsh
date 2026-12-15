@@ -145,3 +145,7 @@ qemu-wrapper() {
 penv() {
     cat /proc/$1/environ | tr '\0' '\n'
 }
+
+run-sandbox() {
+    zsh ~/zsh/function/run-sandbox "$@"
+}

@@ -1,0 +1,148 @@
+#! /usr/bin/env bash
+
+write_file() {
+    set -e
+    echo -n "$2" > "${1}.tmp"
+
+    if [ -f "$1" ]
+    then
+        diff -q "${1}.tmp" "$1" || mv "${1}.tmp" "$1"
+    else
+        mv "${1}.tmp" "$1"
+    fi
+    set +e
+}
+
+write_entrypoint() {
+    local content
+    content='#! /usr/bin/env bash
+
+set -e
+
+if [ ! -f "/initialized" ]
+then
+    pacman -Syyu --noconfirm
+    pacman -S --noconfirm npm git vim rustup zip unzip less bat
+
+    npm install -g @openai/codex
+    npm install -g @qwen-code/qwen-code
+    curl -fsSL https://claude.ai/install.sh | bash
+    curl -fsSL https://antigravity.google/cli/install.sh | bash
+    touch /initialized
+    mkdir -p /home/fortime
+fi
+
+exec watch -t 864000 date'
+
+    write_file "tools/entrypoint.sh" "$content"
+    chmod a+x "tools/entrypoint.sh"
+}
+
+write_run() {
+    local content
+    content='#! /usr/bin/env bash
+
+# fix highlight
+export TERM=xterm-256color
+export EDITOR=vim
+
+branch=""
+if [ "$1" = "--sync-branch" ]
+then
+    shift
+    branch="$1"
+    shift
+fi
+
+project=$1
+workspace="/root/$project"
+shift
+
+if [ -n "$branch" ]
+then
+    project_repo_path="/root/repo/$project"
+    if [ ! -e "$workspace" ]
+    then
+        git clone "$project_repo_path/repo.bundle" --branch="$branch" "$workspace"
+        cd "$workspace"
+    else
+        cd "$workspace"
+        git fetch origin
+    fi
+    git add .
+    git reset --hard
+    if git show-ref --verify --quiet "refs/heads/$branch";
+    then
+        git switch "$branch"
+        git rebase
+    else
+        git checkout -b "$branch" -t "remotes/origin/$branch"
+    fi
+    git apply "$project_repo_path/repo.diff" --allow-empty
+    git add .
+fi
+
+cd "$workspace"
+
+"$@"'
+
+    write_file "tools/run.sh" "$content"
+    chmod a+x "tools/run.sh"
+}
+
+if [ ! -d "$1" ]
+then
+    if [ -n "$1" ]
+    then
+        echo "$1 isn't a directory" >&2
+    else
+        echo "A directory must be provided" >&2
+    fi
+    exit 1
+fi
+
+cd $1
+shift
+
+[ -d "home" ] || mkdir home
+[ -d "tools" ] || mkdir tools
+
+write_entrypoint
+write_run
+
+podman container list -a --format "{{.Names}}" --noheading | grep "^ai-agent-sandbox$" >/dev/null 2>&1
+if [ $? -ne 0 ]
+then
+    set -e
+    echo "Creating ai-agent-sandbox"
+    podman container run --env-file .env --network podman-proxy -v ./home:/root -v ./tools:/opt/tools:ro -t -d --entrypoint /opt/tools/entrypoint.sh --name ai-agent-sandbox docker.io/library/archlinux:base-devel
+    set +e
+fi
+
+ext_options=()
+
+if [ "$1" = "--sync" ]
+then
+    shift
+    source_repo_path="$HOME/$1"
+    project_repo_path="home/repo/$1"
+    [ -d "$project_repo_path" ] || mkdir -p "$project_repo_path"
+    project_repo_path=$(realpath "home/repo/$1")
+
+    cd "$source_repo_path"
+    branch=$(git branch --show-current)
+    ret=$?
+    git bundle create "$project_repo_path/repo.bundle" "$branch"
+    git diff HEAD > "$project_repo_path/repo.diff"
+    cd $OLDPWD
+    if [ $ret -ne 0 ]
+    then
+        echo "unable to bundle the git repo" >&2
+        exit $ret
+    fi
+    ext_options=("--sync-branch" "$branch")
+fi
+
+# make sure it is started
+podman container start ai-agent-sandbox
+podman container exec -it ai-agent-sandbox /opt/tools/run.sh "${ext_options[@]}" "$@"
